@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mis tareas</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{--bg:#f1f2f8;--ink:#1b1c33;--mut:#5d5f7a;--acc:#4338ca;--on:#fff;--line:#d3d4e4;--late:#b42318;--box:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#12131f;--ink:#e9e9f6;--mut:#a3a5c2;--acc:#a5a0ff;--on:#15123d;--line:#313350;--late:#ff8f85;--box:#1c1e30;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:32rem;margin:auto;padding:1.5rem 1rem 3rem;overflow-wrap:anywhere}
+h1{margin:0 0 1rem;font-size:1.2rem;color:var(--mut)}
+h2{margin:0;font-size:2rem;line-height:1.15;flex:1;min-width:0}
+header,li,form{display:flex;gap:.7rem;align-items:center}
+section{margin-top:2rem;border-top:3px solid var(--acc);padding-top:.8rem}
+ul{list-style:none;padding:0;margin:.5rem 0}
+li{padding:.6rem 0;border-bottom:1px solid var(--line)}
+li div{flex:1;min-width:0}
+small{display:block;color:var(--mut)}
+.late small{color:var(--late);font-weight:600}
+.done div{text-decoration:line-through;color:var(--mut)}
+input[type=checkbox]{width:1.6rem;height:1.6rem;flex:none;accent-color:var(--acc)}
+input,button{font:inherit;color:var(--ink);background:var(--box);border:1px solid var(--line);border-radius:.5rem;padding:.6rem;min-width:0}
+button.go{background:var(--acc);color:var(--on);border:0;font-weight:600}
+button.x{background:none;border:0;color:var(--mut)}
+details form{flex-direction:column;align-items:stretch;margin-top:.6rem}
+summary{color:var(--acc);font-weight:600;padding:.5rem 0}
+label{color:var(--mut)}
+label input{display:block;width:100%}
+</style>
+</head>
+<body>
+<main>
+<h1>Mis tareas</h1>
+<form id="nueva"><input id="materia" placeholder="Nombre de la materia" aria-label="Materia" required style="flex:1"><button class="go">Agregar materia</button></form>
+<p id="nota" role="status"></p>
+<div id="lista"></div>
+</main>
+<script>
+const KEY="tareas-materias",$=id=>document.getElementById(id),abiertas=new Set();
+let data=[];
+try{data=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const el=(tag,props,...hijos)=>{const n=Object.assign(document.createElement(tag),props);n.append(...hijos);return n};
+function guardar(){
+  try{localStorage.setItem(KEY,JSON.stringify(data));$("nota").textContent=""}
+  catch(e){$("nota").textContent="No se pudo guardar. Revisa el espacio libre del teléfono."}
+  pintar();
+}
+function borrar(texto,accion){
+  const b=el("button",{type:"button",className:"x",textContent:"✕",ariaLabel:"Eliminar "+texto});
+  b.onclick=()=>{if(b.textContent==="✕")b.textContent="¿Eliminar?";else{accion();guardar()}};
+  return b;
+}
+function pintar(){
+  const d=new Date(),hoy=new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  $("lista").replaceChildren(...data.map(m=>{
+    const tareas=[...m.tareas].sort((a,b)=>a.hecha-b.hecha||a.fecha.localeCompare(b.fecha)).map(t=>{
+      const c=el("input",{type:"checkbox",checked:t.hecha,ariaLabel:"Terminada: "+t.nombre});
+      c.onchange=()=>{t.hecha=c.checked;guardar()};
+      const f=new Date(t.fecha+"T12:00").toLocaleDateString("es-MX",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
+      const estado=t.hecha?"":t.fecha<hoy?" (atrasada)":t.fecha===hoy?" (hoy)":"";
+      return el("li",{className:t.hecha?"done":t.fecha<=hoy?"late":""},c,
+        el("div",{},t.nombre,el("small",{textContent:"Entrega: "+f+estado})),
+        borrar(t.nombre,()=>m.tareas.splice(m.tareas.indexOf(t),1)));
+    });
+    const nombre=el("input",{placeholder:"Tarea",ariaLabel:"Tarea",required:true});
+    const fecha=el("input",{type:"date",required:true});
+    const form=el("form",{},nombre,el("label",{},"Fecha de entrega",fecha),el("button",{className:"go",textContent:"Guardar tarea"}));
+    form.onsubmit=e=>{e.preventDefault();if(!nombre.value.trim())return;m.tareas.push({nombre:nombre.value.trim(),fecha:fecha.value,hecha:false});guardar()};
+    const det=el("details",{open:abiertas.has(m.id)},el("summary",{textContent:"Añadir tarea"}),form);
+    det.ontoggle=()=>det.open?abiertas.add(m.id):abiertas.delete(m.id);
+    return el("section",{},el("header",{},el("h2",{textContent:m.nombre}),borrar("materia "+m.nombre,()=>data.splice(data.indexOf(m),1))),el("ul",{},...tareas),det);
+  }));
+}
+$("nueva").onsubmit=e=>{
+  e.preventDefault();const nombre=$("materia").value.trim();if(!nombre)return;
+  const id=Date.now();data.push({id,nombre,tareas:[]});abiertas.add(id);$("materia").value="";guardar();
+};
+pintar();
+document.addEventListener("visibilitychange",pintar);
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
